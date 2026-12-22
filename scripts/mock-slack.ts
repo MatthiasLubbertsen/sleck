@@ -13,8 +13,11 @@ const APP = process.env.APP_URL ?? 'http://localhost:3000'
 const SIGNING = process.env.SLACK_SIGNING_SECRET ?? 'mock-signing-secret'
 // where live events go: the Events API (OAuth install), the RTM socket (web session), or nowhere
 const PUSH = (process.env.MOCK_PUSH ?? (process.env.MOCK_EVENTS === '0' ? 'none' : 'events')) as 'events' | 'rtm' | 'none'
+// behave like an org-level Enterprise Grid token: workspace-level methods are refused
+const GRID = process.env.MOCK_GRID === '1'
+const GRID_REFUSED = new Set(['users.conversations', 'rtm.connect', 'conversations.members', 'chat.getPermalink'])
 const ME = 'U0000001'
-const TEAM = 'T0000001'
+const TEAM = GRID ? 'E0000001' : 'T0000001'
 const TOKEN = 'xoxp-mock-token'
 const WEB_TOKEN = 'xoxc-1234567890-mock-web-token-abcdef'
 const WEB_COOKIE = 'xoxd-mockcookievalue0123456789abcdef%2Bxyz'
@@ -134,7 +137,13 @@ app.post('/api/:method', async (c) => {
   const ok = (x: any = {}) => c.json({ ok: true, ...x })
   const err = (e: string) => c.json({ ok: false, error: e })
   const chan = p.channel
+  if (GRID && GRID_REFUSED.has(method)) return err('enterprise_is_restricted')
   switch (method) {
+    case 'client.userBoot': return GRID ? ok({
+      channels: [...channels.filter((x) => !x.is_im), { id: 'C0000008', name: 'old-archived', is_channel: true, is_archived: true }, { id: 'M0000009', name: 'mpdm-closed-1', is_mpim: true }],
+      ims: [...channels.filter((x) => x.is_im), { id: 'D0000009', user: 'U0000004' }],
+      is_open: channels.map((x) => x.id),
+    }) : err('not_an_enterprise')
     case 'rtm.connect': return ok({ url: `ws://localhost:${PORT}/rtm`, self: { id: ME }, team: { id: TEAM } })
     case 'client.counts': {
       const entry = (ch: any) => {
@@ -150,7 +159,7 @@ app.post('/api/:method', async (c) => {
       { channel_section_id: 'L3', name: 'Projects', type: 'standard', next_channel_section_id: 'L4', channel_ids_page: { channel_ids: ['G0000001'] } },
       { channel_section_id: 'L4', name: 'Direct messages', type: 'direct_messages', next_channel_section_id: null, channel_ids_page: { channel_ids: ['D0000002', 'M0000001'] } },
     ] })
-    case 'users.prefs.get': return ok({ prefs: { muted_channels: 'C0000003' } })
+    case 'users.prefs.get': return ok({ prefs: GRID ? { all_notifications_prefs: JSON.stringify({ channels: { C0000003: { muted: true }, C0000001: { muted: false } } }) } : { muted_channels: 'C0000003' } })
     case 'conversations.members': return ok({ members: users.map((u) => u.id) })
     case 'auth.test': return ok({ team_id: TEAM, team: 'Mock Workspace', user_id: ME })
     case 'auth.revoke': revoked = true; return ok({ revoked: true })
@@ -229,7 +238,8 @@ const server = serve({ fetch: app.fetch, port: PORT }, () => console.log(`mock s
 const wss = new WebSocketServer({ noServer: true })
 ;(server as import('node:http').Server).on('upgrade', (req, socket, head) => {
   const authed = (req.headers.cookie ?? '').includes(`d=${WEB_COOKIE}`)
-  if (!req.url?.startsWith('/rtm') || !authed) return socket.destroy()
+  const gateway = GRID && new URL(req.url ?? '/', 'http://x').searchParams.get('gateway_server') === `${TEAM}-1`
+  if (!(GRID ? gateway : req.url?.startsWith('/rtm')) || !authed) return socket.destroy()
   wss.handleUpgrade(req, socket, head, (ws) => {
     rtmClients.add(ws)
     ws.on('close', () => rtmClients.delete(ws))

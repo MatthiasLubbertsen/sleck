@@ -5,7 +5,7 @@ import { compress } from 'hono/compress'
 import { config } from './config'
 import { csrf, handleError, requireSession, type Env } from './auth'
 import { getPrefs, setPrefs } from './db'
-import { cached, invalidate, slack, slackAll, SlackError, type Ctx, cookieHeader } from './slack'
+import { cached, invalidate, slack, slackAll, SlackError, type Ctx, cookieHeader, gridFallback } from './slack'
 import { hydrate, listConversations, loadCounts, markRead, refresh, snapshotUnread } from './convs'
 import { rtm } from './rtm'
 import { hub } from './hub'
@@ -138,8 +138,11 @@ async function loadSections(ctx: Ctx): Promise<Section[] | undefined> {
 
 async function loadMuted(ctx: Ctx): Promise<string[] | undefined> {
   try {
-    const p = (await slack(ctx, 'users.prefs.get')).prefs?.muted_channels
-    return typeof p === 'string' ? p.split(',').filter(Boolean) : undefined
+    const p = (await slack(ctx, 'users.prefs.get')).prefs
+    const flat: string[] = typeof p?.muted_channels === 'string' ? p.muted_channels.split(',').filter(Boolean) : []
+    // newer accounts keep mutes in a JSON string: {"channels":{"C1":{"muted":true}}}
+    const per: Record<string, any> = (typeof p?.all_notifications_prefs === 'string' ? JSON.parse(p.all_notifications_prefs) : p?.all_notifications_prefs)?.channels ?? {}
+    return [...new Set([...flat, ...Object.keys(per).filter((id) => per[id]?.muted)])]
   } catch {
     return undefined
   }
@@ -235,8 +238,13 @@ api.get('/pins', async (c) => {
 
 api.get('/permalink', async (c) => {
   const q = c.req.query()
-  const r = await slack(c.get('ctx'), 'chat.getPermalink', { channel: channelOf(q.channel), message_ts: tsOf(q.ts) })
-  return c.json({ permalink: r.permalink as string })
+  const ctx = c.get('ctx')
+  const channel = channelOf(q.channel)
+  const ts = tsOf(q.ts)
+  const permalink = await gridFallback(ctx, 'chat.getPermalink',
+    async () => (await slack(ctx, 'chat.getPermalink', { channel, message_ts: ts })).permalink as string,
+    () => `https://${ctx.host}/archives/${channel}/p${ts.replace('.', '')}`)
+  return c.json({ permalink })
 })
 
 api.get('/search', async (c) => {

@@ -1,4 +1,4 @@
-import { cached, invalidate, peek, slack, slackAll, SlackError, AUTH_ERRORS, type Ctx } from './slack'
+import { cached, gridFallback, invalidate, peek, slack, slackAll, SlackError, AUTH_ERRORS, type Ctx } from './slack'
 import { hub } from './hub'
 import type { Conversation, UnreadState } from '../shared/types'
 
@@ -27,9 +27,25 @@ export async function listConversations(ctx: Ctx, force = false): Promise<Conver
   const key = `${ctx.key}:convs`
   if (force) invalidate(key)
   return cached(key, 60_000, async () => {
-    const raw = await slackAll(ctx, 'users.conversations', 'channels', { types: TYPES, exclude_archived: true })
+    const raw = await gridFallback(ctx, 'users.conversations',
+      () => slackAll(ctx, 'users.conversations', 'channels', { types: TYPES, exclude_archived: true }),
+      async () => bootConversations(await slack(ctx, 'client.userBoot', { version_all_channels: false, return_all_relevant_mpdms: true, omit_extras: 'feature_usage_data,plan_info,salesforce_features' })))
     return raw.map(shape)
   })
+}
+
+/**
+ * `client.userBoot` lists everything you were ever in: channels and group DMs in `channels`, DMs in `ims`.
+ * Keep what Slack's own sidebar shows: nothing archived, and only the DMs and group DMs that are open.
+ */
+export function bootConversations(r: any): any[] {
+  const open = new Set<string>(Array.isArray(r.is_open) ? r.is_open : [])
+  const live = (x: any) => x?.id && !x.is_archived
+  return [
+    ...(r.channels ?? []).filter((c: any) => live(c) && (!c.is_mpim || !open.size || open.has(c.id))),
+    ...(r.mpims ?? []).filter((c: any) => live(c) && (!open.size || open.has(c.id))).map((c: any) => ({ ...c, is_mpim: true })),
+    ...(r.ims ?? []).filter((c: any) => live(c) && c.user && (c.is_open || open.has(c.id))).map((c: any) => ({ ...c, is_im: true })),
+  ]
 }
 
 // ---- unread tracking --------------------------------------------------------------------------

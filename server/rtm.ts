@@ -2,7 +2,7 @@ import WebSocket from 'ws'
 import { config } from './config'
 import { dispatchSlackEvent } from './dispatch'
 import { hub } from './hub'
-import { AUTH_ERRORS, cookieHeader, slack, SlackError, type Ctx } from './slack'
+import { AUTH_ERRORS, cookieHeader, gridFallback, slack, SlackError, type Ctx } from './slack'
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
 const IGNORED = new Set(['hello', 'pong', 'reconnect_url', 'presence_change', 'manual_presence_change', 'user_typing', 'user_status_changed', 'dnd_updated', 'dnd_updated_user'])
@@ -43,13 +43,27 @@ class Conn {
       return u
     }
     try {
-      return (await slack<any>(this.ctx, 'rtm.connect', { batch_presence_aware: 1 })).url
+      return await gridFallback(this.ctx, 'rtm.connect', async () => (await slack<any>(this.ctx, 'rtm.connect', { batch_presence_aware: 1 })).url as string, () => this.gateway())
     } catch (e) {
       if (e instanceof SlackError && AUTH_ERRORS.has(e.code)) throw e
-      // e.g. enterprise tokens: use the gateway the web client itself connects to
-      const team = this.ctx.teamId
-      return `wss://wss-primary.slack.com/?token=${encodeURIComponent(this.ctx.token)}&flannel=3&lazy_channels=1&batch_presence_aware=1&gateway_server=${team.slice(1)}-1`
+      return this.gateway()
     }
+  }
+
+  /** The gateway the web client itself connects to; the only one that takes org-level (Enterprise Grid) tokens. */
+  private gateway(): string {
+    const u = new URL(`${config.slackGateway}/`)
+    u.search = new URLSearchParams({
+      token: this.ctx.token,
+      sync_desync: '1',
+      start_args: '?agent=client&org_wide_aware=true&eac_cache_ts=true&cache_ts=0&name_tagging=true&only_self_subteams=true&connect_only=true&ms_latest=true',
+      no_query_on_subscribe: '1',
+      flannel: '3',
+      lazy_channels: '1',
+      gateway_server: `${this.ctx.teamId}-1`,
+      batch_presence_aware: '1',
+    }).toString()
+    return u.toString()
   }
 
   private async connect() {
@@ -63,8 +77,12 @@ class Conn {
       })
       this.ws = ws
       ws.on('message', (data) => this.onMessage(data.toString()))
-      ws.on('close', () => this.lost())
-      ws.on('error', () => undefined) // 'close' follows; never log: the error text can contain the URL
+      ws.on('close', (code) => {
+        console.log(`slack realtime: closed (${code})`)
+        this.lost()
+      })
+      // 'close' follows. The error text can contain the URL (and so the token): only log a bare HTTP status.
+      ws.on('error', (e) => console.log(`slack realtime: ${/^Unexpected server response: \d+$/.test(e.message) ? e.message : 'connection error'}`))
       clearInterval(this.pinger)
       this.pinger = setInterval(() => {
         if (Date.now() - this.lastSeen > 60_000) return ws.terminate()
@@ -100,6 +118,7 @@ class Conn {
     switch (ev.type) {
       case 'hello':
         this.attempt = 0
+        console.log('slack realtime: connected')
         hub.setUpstream(teamId, userId, 'connected')
         hub.publish(teamId, userId, { type: 'resync' }) // catch up on anything missed while down
         return

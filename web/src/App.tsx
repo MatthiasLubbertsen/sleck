@@ -74,6 +74,6 @@ export function App() {
   if (status === 'loading') return <div className="flex h-full items-center justify-center text-ink-3" role="status"><Spinner className="mr-2" />Loading…</div>
   if (status === 'anon') return <Login error={authError} />
   if (status === 'expired') return <Login reason="expired" />
-  if (status === 'error') return <Login reason="error" />
+  if (status === 'error') return <Login reason="error" error={authError} />
   return <Shell />
 }

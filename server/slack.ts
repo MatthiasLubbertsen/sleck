@@ -134,6 +134,26 @@ export async function slack<T = any>(ctx: Ctx, method: string, params: Record<st
   }
 }
 
+/**
+ * Enterprise Grid: an org-level token is refused by workspace-level methods with `enterprise_is_restricted`,
+ * and there is an org-level way to get the same thing. Runs `primary`, falls back on that refusal, and
+ * remembers it per account so the refused call is not repeated.
+ */
+const refused = new Set<string>()
+export async function gridFallback<T>(ctx: Ctx, method: string, primary: () => Promise<T>, fallback: () => T | Promise<T>): Promise<T> {
+  const k = `${ctx.key}:${method}`
+  if (!refused.has(k)) {
+    try {
+      return await primary()
+    } catch (e) {
+      if (!(e instanceof SlackError && e.code === 'enterprise_is_restricted')) throw e
+      refused.add(k)
+      console.log(`slack: ${method} is refused for this org-level session, using the Enterprise Grid route`)
+    }
+  }
+  return fallback()
+}
+
 /** Walk a cursor-paginated method. */
 export async function slackAll<T = any>(ctx: Ctx, method: string, key: string, params: Record<string, unknown> = {}, opts: CallOpts = {}, maxPages = 50): Promise<T[]> {
   const out: T[] = []

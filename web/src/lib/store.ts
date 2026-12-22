@@ -268,7 +268,7 @@ export const useStore = create<State>((set, get) => {
         }
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) set({ status: 'anon', authError: q.get('auth_error') ?? undefined })
-        else set({ status: 'error' })
+        else set({ status: 'error', authError: e instanceof ApiError ? e.code : undefined })
       }
     },
 
