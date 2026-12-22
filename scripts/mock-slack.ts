@@ -92,10 +92,11 @@ app.get('/oauth/v2/authorize', (c) => {
   return c.redirect(u.toString())
 })
 // stand-in for app.slack.com/client/<team>: sets the d cookie and the web client's localConfig_v2
-app.get('/client/:team', (c) =>
-  c.html(`<!doctype html><title>Mock Slack</title><script>localStorage.setItem('localConfig_v2', JSON.stringify({ teams: { ${TEAM}: { token: '${WEB_TOKEN}', url: 'https://mock.slack.com/', name: 'Mock Workspace', domain: 'mock' } } }))</script><p>signed in</p>`, 200, {
-    'set-cookie': `d=${WEB_COOKIE}; Path=/; HttpOnly`,
-  }))
+app.get('/client/:team', (c) => {
+  c.header('set-cookie', `d=${WEB_COOKIE}; Path=/; HttpOnly`, { append: true })
+  c.header('set-cookie', 'd-s=1700000000; Path=/; HttpOnly', { append: true })
+  return c.html(`<!doctype html><title>Mock Slack</title><script>localStorage.setItem('localConfig_v2', JSON.stringify({ teams: { ${TEAM}: { token: '${WEB_TOKEN}', url: 'https://mock.slack.com/', name: 'Mock Workspace', domain: 'mock' } } }))</script><p>signed in</p>`)
+})
 app.get('/files/:name', (c) => c.body(new Uint8Array([137, 80, 78, 71]), 200, { 'content-type': 'image/png' }))
 app.post('/upload/:id', async (c) => (c.req.param('id') && (await c.req.arrayBuffer()), c.text('OK')))
 
@@ -123,6 +124,8 @@ app.post('/api/:method', async (c) => {
   }
   const bearer = c.req.header('authorization') === `Bearer ${TOKEN}`
   const web = p.token === WEB_TOKEN && (c.req.header('cookie') ?? '').includes(`d=${WEB_COOKIE}`)
+  // like Enterprise Grid: a valid login with only the `d` cookie gets an empty 403
+  if (web && !(c.req.header('cookie') ?? '').includes('d-s=')) return c.body(null, 403)
   if (revoked || !(bearer || web)) return c.json({ ok: false, error: revoked ? 'token_revoked' : 'invalid_auth' })
   if (rateLimited.has(method)) {
     rateLimited.delete(method)

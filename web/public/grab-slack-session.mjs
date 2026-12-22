@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Opens a real browser so you can sign in to Slack normally, then reads the two things Slack's own web
-// client uses to talk to the server: the `d` cookie and the workspace's xoxc token. Prints one blob to
+// client uses to talk to the server: its slack.com cookies and the workspace's xoxc token. Prints one blob to
 // paste into Sleck's "Use a browser session" box. Nothing is sent anywhere by this script.
 //
 //   curl -fsSL https://YOUR-SLECK-HOST/grab-slack-session.mjs -o grab.mjs && node grab.mjs     (anywhere, needs Node 22+)
@@ -10,7 +10,7 @@
 
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -32,7 +32,10 @@ function loadPlaywright() {
     // On Windows npm is npm.cmd; since Node 20.12 .cmd files can only be spawned through a shell.
     // The arguments are constants, so the shell is safe here.
     const win = process.platform === 'win32'
-    const r = spawnSync(win ? 'npm.cmd' : 'npm', ['install', '--no-audit', '--no-fund', '--silent', '--prefix', dir, 'playwright-core@1'], { stdio: 'inherit', shell: win })
+    // The folder goes in as cwd, never as an argument: a shell splits "C:\\Users\\First Last" at the space.
+    // The package.json stops npm from walking up and installing into a parent project.
+    writeFileSync(join(dir, 'package.json'), '{"private":true}\n')
+    const r = spawnSync(win ? 'npm.cmd' : 'npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', 'playwright-core@1'], { cwd: dir, stdio: 'inherit', shell: win })
     if (r.status !== 0) {
       console.error(`Could not install playwright-core (${r.error?.message ?? `npm exited with code ${r.status}`}).`)
       console.error(`Is Node 22+/npm installed and online? Workaround: in an empty folder run  npm init -y && npm i playwright-core  then  node grab.mjs  from that folder. Or use the manual DevTools route from the README.`)
@@ -113,7 +116,10 @@ while (Date.now() - started < TIMEOUT_MS) {
   }
   const host = t.url ? new URL(t.url).host : t.domain ? `${t.domain}.slack.com` : undefined
   if (!host) continue
-  found = { team: id, name: t.name, token: t.token, cookie: d, host }
+  // Enterprise Grid answers 403 when only `d` is sent, so take every cookie the browser would send to this host.
+  const all = await ctx.cookies(arg('--cookie-url') ?? `https://${host}`).catch(() => [])
+  const jar = new Map([...cookies, ...all].map((c) => [c.name, c.value]))
+  found = { team: id, name: t.name, token: t.token, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '), host }
   break
 }
 await ctx.close()

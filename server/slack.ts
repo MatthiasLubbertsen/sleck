@@ -15,7 +15,7 @@ export interface Ctx {
   token: string
   teamId: string
   userId: string
-  /** 'web' = browser-session credentials (xoxc token + `d` cookie) against the workspace host */
+  /** 'web' = browser-session credentials (xoxc token + cookies) against the workspace host */
   kind?: 'oauth' | 'web'
   cookie?: string
   host?: string
@@ -25,6 +25,9 @@ const WEB_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like 
 
 export const webBase = (ctx: Ctx) => config.slackWebBase || `https://${ctx.host}`
 
+/** The stored cookie is either the bare `d` value or, for sessions that need more (Enterprise Grid), a whole Cookie header. */
+export const cookieHeader = (ctx: Pick<Ctx, 'cookie'>) => (ctx.cookie?.startsWith('xoxd-') ? `d=${ctx.cookie}` : (ctx.cookie ?? ''))
+
 /** Slack's own client talks to `<workspace>.slack.com/api/*` with token in the body and the d cookie. */
 function request(ctx: Ctx, method: string, params: Record<string, unknown>, noAuth?: boolean): { url: string; init: RequestInit } {
   const body = encodeParams(params)
@@ -33,7 +36,7 @@ function request(ctx: Ctx, method: string, params: Record<string, unknown>, noAu
     body.set('token', ctx.token)
     body.set('_x_mode', 'online')
     body.set('_x_app_name', 'client')
-    headers.Cookie = `d=${ctx.cookie}`
+    headers.Cookie = cookieHeader(ctx)
     headers.Origin = 'https://app.slack.com'
     headers['User-Agent'] = WEB_UA
     return { url: `${webBase(ctx)}/api/${method}`, init: { method: 'POST', headers, body } }

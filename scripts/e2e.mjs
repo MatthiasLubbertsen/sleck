@@ -11,7 +11,7 @@ const MOCK = process.env.MOCK_URL ?? 'http://localhost:4010'
 const SHOTS = process.env.SHOTS ?? '/tmp/sleck-shots'
 const WEB = process.env.MODE === 'web'
 mkdirSync(SHOTS, { recursive: true })
-const BLOB = Buffer.from(JSON.stringify({ token: 'xoxc-1234567890-mock-web-token-abcdef', cookie: 'xoxd-mockcookievalue0123456789abcdef%2Bxyz', host: 'mock.slack.com' })).toString('base64url')
+const BLOB = Buffer.from(JSON.stringify({ token: 'xoxc-1234567890-mock-web-token-abcdef', cookie: 'd=xoxd-mockcookievalue0123456789abcdef%2Bxyz; d-s=1700000000', host: 'mock.slack.com' })).toString('base64url')
 
 const results = []
 const check = async (name, fn) => {

@@ -12,7 +12,7 @@ sleep 9
 node --input-type=module -e "
 import WebSocket from 'ws'
 const APP='http://localhost:5173'
-const blob=Buffer.from(JSON.stringify({token:'xoxc-1234567890-mock-web-token-abcdef',cookie:'xoxd-mockcookievalue0123456789abcdef%2Bxyz',host:'mock.slack.com'})).toString('base64url')
+const blob=Buffer.from(JSON.stringify({token:'xoxc-1234567890-mock-web-token-abcdef',cookie:'d=xoxd-mockcookievalue0123456789abcdef%2Bxyz; d-s=1700000000',host:'mock.slack.com'})).toString('base64url')
 const r=await fetch(APP+'/auth/import',{method:'POST',headers:{'content-type':'application/json',origin:APP},body:JSON.stringify({blob})})
 console.log('import via vite proxy:',r.status)
 const cookie=r.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')

@@ -4,7 +4,7 @@ import WebSocket from 'ws'
 
 const APP = 'http://localhost:3000'
 const MOCK = 'http://localhost:4010'
-const blob = Buffer.from(JSON.stringify({ token: 'xoxc-1234567890-mock-web-token-abcdef', cookie: 'xoxd-mockcookievalue0123456789abcdef%2Bxyz', host: 'mock.slack.com' })).toString('base64url')
+const blob = Buffer.from(JSON.stringify({ token: 'xoxc-1234567890-mock-web-token-abcdef', cookie: 'd=xoxd-mockcookievalue0123456789abcdef%2Bxyz; d-s=1700000000', host: 'mock.slack.com' })).toString('base64url')
 
 const bad = await fetch(`${APP}/auth/import`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ blob: 'nope' }) })
 console.log('invalid blob ->', bad.status)

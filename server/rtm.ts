@@ -2,7 +2,7 @@ import WebSocket from 'ws'
 import { config } from './config'
 import { dispatchSlackEvent } from './dispatch'
 import { hub } from './hub'
-import { AUTH_ERRORS, slack, SlackError, type Ctx } from './slack'
+import { AUTH_ERRORS, cookieHeader, slack, SlackError, type Ctx } from './slack'
 
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
 const IGNORED = new Set(['hello', 'pong', 'reconnect_url', 'presence_change', 'manual_presence_change', 'user_typing', 'user_status_changed', 'dnd_updated', 'dnd_updated_user'])
@@ -58,7 +58,7 @@ class Conn {
     try {
       const url = await this.url()
       const ws = new WebSocket(url, {
-        headers: { Cookie: `d=${this.ctx.cookie}`, Origin: 'https://app.slack.com', 'User-Agent': UA },
+        headers: { Cookie: cookieHeader(this.ctx), Origin: 'https://app.slack.com', 'User-Agent': UA },
         handshakeTimeout: 15_000,
       })
       this.ws = ws
