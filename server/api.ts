@@ -5,7 +5,7 @@ import { compress } from 'hono/compress'
 import { config } from './config'
 import { csrf, handleError, requireSession, type Env } from './auth'
 import { getPrefs, setPrefs } from './db'
-import { cached, invalidate, slack, slackAll, SlackError, type Ctx } from './slack'
+import { cached, invalidate, slack, slackAll, SlackError, type Ctx, cookieHeader } from './slack'
 import { hydrate, listConversations, loadCounts, markRead, refresh, snapshotUnread } from './convs'
 import { rtm } from './rtm'
 import { hub } from './hub'
@@ -362,6 +362,8 @@ api.get('/file', async (c) => {
   for (let hop = 0; hop < 3; hop++) {
     if (!allowedFileHost(url)) throw new BadRequest('host not allowed')
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
+    const ctx = c.get('ctx')
+    if (ctx.kind === 'web' && (url.hostname.endsWith('.slack.com') || url.origin === new URL(config.slackApi).origin)) headers.Cookie = cookieHeader(ctx)
     const range = c.req.header('range')
     if (range) headers.Range = range
     upstream = await fetch(url, { headers, redirect: 'manual', signal: AbortSignal.timeout(60_000) })

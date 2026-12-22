@@ -17,6 +17,7 @@ const ERRORS: Record<string, string> = {
   oauth_disabled: 'OAuth is not configured on this server. Use a browser session instead.',
   invalid_blob: 'That does not look like a session blob from the grab script.',
   invalid_auth: 'Slack rejected those credentials. Grab a fresh session (the cookie may have expired).',
+  http_403: 'Slack refused that session (403). Enterprise workspaces need all the Slack cookies, not just “d”: download the grab script again and paste a fresh blob.',
   token_revoked: 'That session was signed out in Slack. Grab a fresh one.',
 }
 
@@ -65,7 +66,7 @@ export function Login({ reason, error }: { reason?: 'expired' | 'error'; error?:
             <p className="text-[13px] leading-5 text-ink-2">
               On <b>your own computer</b> (Node 22+), run this. It opens a browser, you sign in to Slack, and it prints a blob. Paste it below.
             </p>
-            <pre className="select-all overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-line-strong bg-[var(--ds-gray-alpha-100)] p-2 font-mono text-[11.5px] leading-5">{`curl -fsSL ${location.origin}/grab-slack-session.mjs -o grab.mjs && node grab.mjs`}</pre>
+            <pre className="select-all overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-line-strong bg-[var(--ds-gray-alpha-100)] p-2 font-mono text-[11.5px] leading-5">{`${/Windows/.test(navigator.userAgent) ? 'curl.exe' : 'curl'} -fsSL ${location.origin}/grab-slack-session.mjs -o grab.mjs\nnode grab.mjs`}</pre>
             <Textarea rows={4} value={blob} onChange={(e) => setBlob(e.target.value)} placeholder="Paste the session blob (or JSON)" aria-label="Session blob" className="font-mono text-[12px]" spellCheck={false} autoComplete="off" />
             <Button variant="secondary" className="w-full" loading={busy} disabled={!blob.trim() || busy} onClick={() => void submit()}>Sign in with this session</Button>
           </div>

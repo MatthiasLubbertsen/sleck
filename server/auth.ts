@@ -130,6 +130,9 @@ auth.get('/callback', async (c) => {
 const importHits: number[] = []
 const reToken = /^xoxc-[A-Za-z0-9-]{20,200}$/
 const reCookie = /^xoxd-[A-Za-z0-9%+/=._~-]{20,2000}$/
+// a whole Cookie header: `name=value` pairs, printable ASCII only (no CR/LF), containing d=xoxd-...
+const reCookieHeader = /^[!-:<>-~]+=[ -:<-~]*(?:; [!-:<>-~]+=[ -:<-~]*)*$/
+const validCookie = (v: string) => reCookie.test(v) || (v.length <= 16_000 && reCookieHeader.test(v) && v.split('; ').some((p) => p.startsWith('d=') && reCookie.test(p.slice(2))))
 const reHost = /^[a-z0-9][a-z0-9.-]*\.slack\.com$/i
 
 auth.post('/import', async (c) => {
@@ -149,9 +152,9 @@ auth.post('/import', async (c) => {
     creds = JSON.parse(raw.startsWith('{') ? raw : Buffer.from(raw, 'base64url').toString('utf8'))
   } catch { /* handled below */ }
   const token = (creds?.token ?? '').trim()
-  const cookie = (creds?.cookie ?? '').trim().replace(/^d=/, '')
+  const cookie = (creds?.cookie ?? '').trim().replace(/^d=(?=[^;]*$)/, '')
   const host = (creds?.host ?? '').toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
-  if (!reToken.test(token) || !reCookie.test(cookie) || !reHost.test(host)) return c.json({ error: 'invalid_blob' }, 400)
+  if (!reToken.test(token) || !validCookie(cookie) || !reHost.test(host)) return c.json({ error: 'invalid_blob' }, 400)
 
   try {
     const ctx: Ctx = { key: 'import', token, cookie, host, teamId: '', userId: '', kind: 'web' }

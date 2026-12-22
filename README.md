@@ -48,11 +48,12 @@ Both work at the same time on one deployment; the login screen shows what is con
 **Easiest: the grab script. Run it on your own computer, not on the server** (it needs a browser window). Your Sleck server serves it, so no repo checkout is needed, only Node 22+:
 
 ```bash
-curl -fsSL https://sleck.example.com/grab-slack-session.mjs -o grab.mjs && node grab.mjs
+curl -fsSL https://sleck.example.com/grab-slack-session.mjs -o grab.mjs
+node grab.mjs                         # on Windows use curl.exe
 node grab.mjs --team T0123ABCD       # if you are in several workspaces and it can't tell which
 ```
 
-(The login box shows this command with your real host.) It drives your installed Chrome or Edge (first run installs a ~10 MB `playwright-core` into `~/.cache/sleck-grab`; it only downloads Chromium if you have neither). You sign in to Slack as normal; it reads the two values, prints one blob and copies it to your clipboard, and deletes its temporary browser profile. Paste the blob into Sleck → **Use a browser session**. Nothing is sent anywhere by the script. The same script lives in the repo at `web/public/grab-slack-session.mjs`.
+(The login box shows this command with your real host.) It drives your installed Chrome or Edge (first run installs a ~10 MB `playwright-core` into `~/.cache/sleck-grab`; it only downloads Chromium if you have neither). You sign in to Slack as normal; it reads the token and your slack.com cookies, prints one blob and copies it to your clipboard, and deletes its temporary browser profile. Paste the blob into Sleck → **Use a browser session**. Nothing is sent anywhere by the script. The same script lives in the repo at `web/public/grab-slack-session.mjs`.
 
 **Manual route** (no tools):
 1. Sign in at <https://app.slack.com/client> and open your workspace.
@@ -62,6 +63,7 @@ node grab.mjs --team T0123ABCD       # if you are in several workspaces and it c
    ```json
    {"token":"xoxc-…","cookie":"xoxd-…","host":"myteam.slack.com"}
    ```
+   **Enterprise Grid** (`*.enterprise.slack.com`) answers 403 to a lone `d` cookie. There, set `cookie` to the full `Cookie` request header from DevTools → Network → any `/api/` request.
 
 When the cookie expires or you sign out of Slack everywhere, Sleck shows "session ended" and you repeat the above.
 
