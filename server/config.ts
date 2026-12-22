@@ -49,6 +49,7 @@ export const config = {
   // Test overrides: where web-session (xoxc) API calls and the realtime socket go.
   slackWebBase: process.env.SLACK_WEB_BASE?.replace(/\/+$/, '') ?? '',
   slackRtmUrl: process.env.SLACK_RTM_URL ?? '',
+  slackGateway: (process.env.SLACK_GATEWAY_BASE ?? 'wss://wss-primary.slack.com').replace(/\/+$/, ''),
   isProd: process.env.NODE_ENV === 'production',
 }
 

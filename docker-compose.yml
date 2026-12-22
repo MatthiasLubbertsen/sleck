@@ -26,7 +26,9 @@ services:
     labels: # traefik
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.sleck.rule=Host(`${SLECK_HOST:?set SLECK_HOST in .env, e.g. sleck.example.com}`)
+      # Nest's proxy sends WebSockets with the container IP as Host, the real one is only in X-Forwarded-Host
+      # (Traefik must trust that proxy: --entrypoints.web.forwardedHeaders.trustedIPs)
+      - traefik.http.routers.sleck.rule=Host(`${SLECK_HOST:?set SLECK_HOST in .env, e.g. sleck.example.com}`) || Header(`X-Forwarded-Host`, `${SLECK_HOST}`)
       - traefik.http.services.sleck.loadbalancer.server.port=3000
       # No compression middleware on this router: it would buffer the realtime WebSocket.
 

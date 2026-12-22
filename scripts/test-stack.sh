@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# Start mock Slack + the built app for e2e. Usage: scripts/test-stack.sh [oauth|web]
+# Start mock Slack + the built app for e2e. Usage: scripts/test-stack.sh [oauth|web|grid]
 #   oauth: sign in via OAuth, live updates arrive through the signed Events API
 #   web:   sign in by importing a browser session (xoxc + d cookie), live updates arrive over RTM
+#   grid:  like web, but with an org-level Enterprise Grid token (run e2e with MODE=web)
 cd "$(dirname "$0")/.."
 MODE=${1:-oauth}
 for p in $(pgrep -f 'tsx.*(mock-slack|server/index)' || true); do kill "$p" 2>/dev/null || true; done
 sleep 1
 rm -rf data-test
-if [ "$MODE" = web ]; then
+if [ "$MODE" = grid ]; then
+  export MOCK_GRID=1
+  export SLACK_GATEWAY_BASE=ws://localhost:4010
+fi
+if [ "$MODE" = web ] || [ "$MODE" = grid ]; then
   export MOCK_PUSH=rtm
   export SLACK_WEB_BASE=http://localhost:4010
 fi

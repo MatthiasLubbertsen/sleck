@@ -25,7 +25,7 @@ export function Login({ reason, error }: { reason?: 'expired' | 'error'; error?:
   const [modes, setModes] = useState<{ oauth: boolean; web: boolean } | null>(null)
   const [blob, setBlob] = useState('')
   const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState(error)
+  const [err, setErr] = useState(reason === 'error' ? undefined : error)
 
   useEffect(() => void api.authModes().then(setModes).catch(() => setModes({ oauth: true, web: true })), [])
 
@@ -50,7 +50,7 @@ export function Login({ reason, error }: { reason?: 'expired' | 'error'; error?:
         <p className="mb-6 text-ink-2">A keyboard-first client for your own Slack account.</p>
         <div className="mb-4 space-y-2">
           {reason === 'expired' && <Note tone="amber">Your session ended or Slack revoked access. Sign in again to continue.</Note>}
-          {reason === 'error' && <Note tone="red">The server could not be reached. Try again in a moment.</Note>}
+          {reason === 'error' && <Note tone="red">{error ? `You are signed in, but Slack refused to load your conversations (${error.replace(/_/g, ' ')}).` : 'The server could not be reached. Try again in a moment.'}</Note>}
           {err && <Note tone="red">{ERRORS[err] ?? `Sign-in failed: ${err.replace(/_/g, ' ')}`}</Note>}
         </div>
 
